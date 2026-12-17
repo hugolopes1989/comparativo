@@ -763,6 +763,7 @@ function renderTendencia(){
       el('div',{class:'dir'},el('span',{class:'arrow '+DIRC[t.dir]},DIRA[t.dir]),el('div',{},el('div',{class:'word'},DIRW[t.dir]),forceEl(t.forca||1))),
       el('div',{class:'range'},rng),
       t.sentido?el('div',{class:'range',style:'color:var(--text-2);font-weight:600'},t.sentido):null,
+      t.revisao?el('div',{class:'range',style:'color:var(--bad);font-weight:700'},'⚠ Modelo em revisão: '+t.revisao):null,
       t.motivo?el('div',{class:'range',style:'color:var(--text-3)'},t.motivo):null));
   }
   $('#tdJanela').textContent=L.janela?`Média ${L.janela.anterior} × ${L.janela.atual}`:'';
