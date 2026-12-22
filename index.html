@@ -755,6 +755,18 @@ function renderTendencia(){
   if(!conf){
   const g=L.geradoEm?new Date(L.geradoEm):null;
   $('#tdStatus').textContent=`Leitura de ${dBR(L.data)}${g?' às '+g.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):''}${L.parcial?' · parcial ('+L.parcial+')':''} · próximo reajuste esperado ${dBR(L.proxReajuste)}`;
+  const V5=[...T].reverse().find(x=>x.v5&&x.proxReajuste===L.proxReajuste);
+  if(V5){const v=V5.v5;
+    cards.append(el('div',{class:'card note-box',style:'grid-column:1/-1'},el('b',{},'Nova fórmula (v5) — previsão principal. '),v.resumo||''));
+    for(const p of PRODS){const t=v.produtos&&v.produtos[p];if(!t)continue;
+      cards.append(el('div',{class:'card trend',style:'border:2px solid var(--accent,#e8772e)'},
+        el('div',{class:'lab'},PNAME[p]+' · v5'),
+        el('div',{class:'dir'},el('span',{class:'arrow '+DIRC[t.dir]},DIRA[t.dir]),el('div',{},el('div',{class:'word'},DIRW[t.dir]))),
+        el('div',{class:'range'},'≈ '+brl(t.delta/1000)+'/L ('+pct(t.pct)+') · cenário '+t.cenario),
+        t.alternativa?el('div',{class:'range',style:'color:var(--text-2);font-weight:600'},t.alternativa):null,
+        t.motivo?el('div',{class:'range',style:'color:var(--text-3)'},t.motivo):null));}
+    cards.append(el('div',{class:'card note-box',style:'grid-column:1/-1'},el('b',{},'Modelo anterior (v4), só para comparação: '),'usa apenas o mercado de Nova York (Golfo), sem frete nem prêmio. '+(v.fonte?'Fonte da v5: '+v.fonte:'')));
+  }
   for(const p of PRODS){const t=L.produtos&&L.produtos[p];if(!t)continue;
     const a=avgAcelen(p);const fp=t.faixaPct||[0,0];
     const rng=a!=null&&t.dir!=='estavel'?`≈ ${brl(a*fp[0]/100)} a ${brl(a*fp[1]/100)}/L (${pct(fp[0])} a ${pct(fp[1])})`:t.dir==='estavel'?'Variação esperada pequena (até ±1%)':'';
