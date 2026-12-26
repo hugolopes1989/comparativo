@@ -758,6 +758,11 @@ function renderTendencia(){
   const V5=[...T].reverse().find(x=>x.v5&&x.proxReajuste===L.proxReajuste);
   if(V5){const v=V5.v5;
     cards.append(el('div',{class:'card note-box',style:'grid-column:1/-1'},el('b',{},'Nova fórmula (v5) — previsão principal. '),v.resumo||''));
+    if(v.aviso)cards.append(el('div',{class:'card note-box',style:'grid-column:1/-1;color:var(--bad)'},el('b',{},'⚠ Atenção: '),v.aviso));
+    {const AV=T.filter(x=>x.v5&&x.v5.avaliacao);if(AV.length){const c={GAA:[0,0],S10:[0,0]};const det=[];
+      for(const x of AV){const a=x.v5.avaliacao;for(const p of ['GAA','S10'])if(a.acerto&&p in a.acerto){c[p][1]++;if(a.acerto[p])c[p][0]++;}
+        det.push(dBR(a.reajuste)+': gasolina '+(a.acerto.GAA?'✅':'❌')+' diesel '+(a.acerto.S10?'✅':'❌'));}
+      cards.append(el('div',{class:'card note-box',style:'grid-column:1/-1'},el('b',{},'Placar da v5: '),'Gasolina '+c.GAA[0]+' de '+c.GAA[1]+' · Diesel '+c.S10[0]+' de '+c.S10[1]+' ('+det.join(' · ')+')'));}}
     for(const p of PRODS){const t=v.produtos&&v.produtos[p];if(!t)continue;
       cards.append(el('div',{class:'card trend',style:'border:2px solid var(--accent,#e8772e)'},
         el('div',{class:'lab'},PNAME[p]+' · v5'),
