@@ -755,34 +755,47 @@ function renderTendencia(){
   if(!conf){
   const g=L.geradoEm?new Date(L.geradoEm):null;
   $('#tdStatus').textContent=`Leitura de ${dBR(L.data)}${g?' às '+g.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):''}${L.parcial?' · parcial ('+L.parcial+')':''} · próximo reajuste esperado ${dBR(L.proxReajuste)}`;
+  // ===== Tendência única: escolhe, por produto, o método que mais acertou nos últimos 4 reajustes =====
   const V5=[...T].reverse().find(x=>x.v5&&x.proxReajuste===L.proxReajuste);
-  if(V5){const v=V5.v5;
-    cards.append(el('div',{class:'card note-box',style:'grid-column:1/-1'},el('b',{},'Nova fórmula (v5) — previsão principal. '),v.resumo||''));
-    if(v.aviso)cards.append(el('div',{class:'card note-box',style:'grid-column:1/-1;color:var(--bad)'},el('b',{},'⚠ Atenção: '),v.aviso));
-    {const AV=T.filter(x=>x.v5&&x.v5.avaliacao);if(AV.length){const c={GAA:[0,0],S10:[0,0]};const det=[];
-      for(const x of AV){const a=x.v5.avaliacao;for(const p of ['GAA','S10'])if(a.acerto&&p in a.acerto){c[p][1]++;if(a.acerto[p])c[p][0]++;}
-        det.push(dBR(a.reajuste)+': gasolina '+(a.acerto.GAA?'✅':'❌')+' diesel '+(a.acerto.S10?'✅':'❌'));}
-      cards.append(el('div',{class:'card note-box',style:'grid-column:1/-1'},el('b',{},'Placar da v5: '),'Gasolina '+c.GAA[0]+' de '+c.GAA[1]+' · Diesel '+c.S10[0]+' de '+c.S10[1]+' ('+det.join(' · ')+')'));}}
-    for(const p of PRODS){const t=v.produtos&&v.produtos[p];if(!t)continue;
-      cards.append(el('div',{class:'card trend',style:'border:2px solid var(--accent,#e8772e)'},
-        el('div',{class:'lab'},PNAME[p]+' · v5'),
-        el('div',{class:'dir'},el('span',{class:'arrow '+DIRC[t.dir]},DIRA[t.dir]),el('div',{},el('div',{class:'word'},DIRW[t.dir]))),
-        el('div',{class:'range'},'≈ '+brl(t.delta/1000)+'/L ('+pct(t.pct)+') · cenário '+t.cenario),
-        t.alternativa?el('div',{class:'range',style:'color:var(--text-2);font-weight:600'},t.alternativa):null,
-        t.motivo?el('div',{class:'range',style:'color:var(--text-3)'},t.motivo):null));}
-    cards.append(el('div',{class:'card note-box',style:'grid-column:1/-1'},el('b',{},'Modelo anterior (v4), só para comparação: '),'usa apenas o mercado de Nova York (Golfo), sem frete nem prêmio. '+(v.fonte?'Fonte da v5: '+v.fonte:'')));
-  }
-  for(const p of PRODS){const t=L.produtos&&L.produtos[p];if(!t)continue;
-    const a=avgAcelen(p);const fp=t.faixaPct||[0,0];
-    const rng=a!=null&&t.dir!=='estavel'?`≈ ${brl(a*fp[0]/100)} a ${brl(a*fp[1]/100)}/L (${pct(fp[0])} a ${pct(fp[1])})`:t.dir==='estavel'?'Variação esperada pequena (até ±1%)':'';
+  const N_ULT=4;
+  const avs=T.filter(x=>x.avaliacao&&!x.avaliacao.reconstituido).sort((x,y)=>x.avaliacao.reajuste<y.avaliacao.reajuste?-1:1);
+  const v5av={};T.forEach(x=>{if(x.v5&&x.v5.avaliacao)v5av[x.v5.avaliacao.reajuste]=x.v5.avaliacao;});
+  const dirOf=v=>v==null?null:(v>1?'alta':v<-1?'queda':'estavel');
+  const hist=p=>{const pp=p==='S500'?'S10':p;const ult=avs.slice(-N_ULT);const H={v5:[],v4:[],man:[]};
+    for(const x of ult){const a=x.avaliacao,r=a.reajuste;const dr=dirOf(a.realPct&&a.realPct[pp]);if(dr==null)continue;
+      if(a.acerto&&pp in a.acerto)H.v4.push({r,ok:!!a.acerto[pp]});
+      H.man.push({r,ok:dr==='estavel'});
+      const w=v5av[r];if(w&&w.acerto&&pp in w.acerto)H.v5.push({r,ok:!!w.acerto[pp]});}
+    return H;};
+  const NOME={v5:'Fórmula de cenários (v5)',v4:'Modelo estatístico (v4)',man:'Manutenção do preço'};
+  const escolha=p=>{const pp=p==='S500'?'S10':p;const H=hist(p);
+    const cand=[];
+    if(V5&&V5.v5.produtos&&V5.v5.produtos[pp])cand.push('v5');
+    if(L.produtos&&L.produtos[pp])cand.push('v4');
+    cand.push('man');
+    const sc=k=>{const h=H[k];const ok=h.filter(z=>z.ok).length;return{ok,n:h.length,taxa:h.length?ok/h.length:0,ult:h.length?h[h.length-1].ok:false};};
+    const ord={v5:0,v4:1,man:2};
+    const eleg=cand.filter(k=>sc(k).n>=2);const pool=eleg.length?eleg:cand;
+    pool.sort((x,y)=>{const X=sc(x),Y=sc(y);return (Y.taxa-X.taxa)||((Y.ult?1:0)-(X.ult?1:0))||(ord[x]-ord[y]);});
+    const k=pool[0];let dir,fp,detalhe,motivo,alt=null;
+    if(k==='v5'){const t=V5.v5.produtos[pp];dir=t.dir;fp=[t.pct,t.pct];detalhe='≈ '+brl(t.delta/1000)+'/L ('+pct(t.pct)+')';motivo=t.motivo;}
+    else if(k==='v4'){const t=L.produtos[pp];dir=t.dir;fp=t.faixaPct||[0,0];const av=avgAcelen(p);detalhe=av!=null&&dir!=='estavel'?`≈ ${brl(av*fp[0]/100)} a ${brl(av*fp[1]/100)}/L (${pct(fp[0])} a ${pct(fp[1])})`:'Variação esperada pequena (até ±1%)';motivo=t.motivo;}
+    else{dir='estavel';fp=[0,0];detalhe='Sem mudança esperada (até ±1%)';motivo='A Acelen manteve o preço em '+sc('man').ok+' dos últimos '+sc('man').n+' reajustes.';}
+    const outros=cand.filter(c=>c!==k).map(c=>{let d;if(c==='v5'){const t=V5.v5.produtos[pp];d=(t.dir==='estavel'?'estável':t.dir)+' '+brl(t.delta/1000)+'/L';}else if(c==='v4'){d=L.produtos[pp].dir==='estavel'?'estável':L.produtos[pp].dir;}else d='estável';return NOME[c].split(' (')[0]+': '+d;});
+    const S=sc(k);const pl=cand.map(c=>{const z=sc(c);return NOME[c].replace(/ \(.*\)/,'')+' '+z.ok+'/'+z.n;}).join(' · ');
+    return{k,dir,fp,detalhe,motivo,S,pl,outros};};
+  const ESC={};for(const p of PRODS)ESC[p]=escolha(p);
+  for(const p of PRODS){const e=ESC[p];
     cards.append(el('div',{class:'card trend'},
       el('div',{class:'lab'},PNAME[p]),
-      el('div',{class:'dir'},el('span',{class:'arrow '+DIRC[t.dir]},DIRA[t.dir]),el('div',{},el('div',{class:'word'},DIRW[t.dir]),forceEl(t.forca||1))),
-      el('div',{class:'range'},rng),
-      t.sentido?el('div',{class:'range',style:'color:var(--text-2);font-weight:600'},t.sentido):null,
-      t.revisao?el('div',{class:'range',style:'color:var(--bad);font-weight:700'},'⚠ Modelo em revisão: '+t.revisao):null,
-      t.motivo?el('div',{class:'range',style:'color:var(--text-3)'},t.motivo):null));
+      el('div',{class:'dir'},el('span',{class:'arrow '+DIRC[e.dir]},DIRA[e.dir]),el('div',{},el('div',{class:'word'},DIRW[e.dir]))),
+      el('div',{class:'range'},e.detalhe),
+      el('div',{class:'range',style:'color:var(--text-2);font-weight:600'},'Base: '+NOME[e.k]+(e.S.n?' — acertou '+e.S.ok+' de '+e.S.n+' nos últimos reajustes':'')),
+      e.motivo?el('div',{class:'range',style:'color:var(--text-3)'},e.motivo):null,
+      e.outros.length?el('div',{class:'range',style:'color:var(--text-3);font-size:12px'},'Outros métodos: '+e.outros.join(' · ')):null));
   }
+  cards.append(el('div',{class:'card note-box',style:'grid-column:1/-1'},el('b',{},'Como escolhemos: '),
+    'para cada produto mostramos o método que mais acertou a direção nos últimos '+N_ULT+' reajustes (empate: o que acertou o mais recente). Placar — Gasolina: '+ESC.GAA.pl+'. Diesel: '+ESC.S10.pl+'.'+(V5&&V5.v5.aviso?' Atenção: '+V5.v5.aviso:'')));
   $('#tdJanela').textContent=L.janela?`Média ${L.janela.anterior} × ${L.janela.atual}`:'';
   for(const d of (L.indicadores||[])){
     const dec=d.dec!=null?d.dec:2;const fmt=v=>v==null?null:(+v).toLocaleString('pt-BR',{minimumFractionDigits:dec,maximumFractionDigits:dec});const fu=v=>{const x=fmt(v);return x==null?'—':x+(d.un?(d.un==='%'?'%':' '+d.un):'');};
@@ -791,13 +804,13 @@ function renderTendencia(){
       el('td',{class:'r'},el('span',{class:'num '+(e==='up'?'delta-up':e==='down'?'delta-down':'muted')},d.varPct!=null?pct(d.varPct):'—')),
       el('td',{},el('span',{class:'eff '+e},(e==='up'?'↑ pressiona alta':e==='down'?'↓ pressiona queda':'→ neutro')+(d.afeta?' · '+d.afeta:'')))));
   }
-  const nota=$('#tdNota');nota.replaceChildren(el('b',{},'Leitura: '),L.comentario||'');
+  const nota=$('#tdNota');nota.replaceChildren(el('b',{},'Detalhes do modelo estatístico (v4): '),L.comentario||'');
   // por base
   const ch=$('#tdProdChips');ch.replaceChildren();
   for(const p of ['todos',...PRODS])ch.append(el('button',{class:'chip','aria-pressed':String(state.tdProd===p),onclick:()=>{state.tdProd=p;renderTendencia();}},p==='todos'?'Todos':PNAME[p]));
   const bt=$('#tdBases tbody');bt.replaceChildren();
-  for(const i of itemsCfg('acelen')){if(state.tdProd!=='todos'&&i.produto!==state.tdProd)continue;const t=L.produtos&&L.produtos[i.produto];if(!t)continue;
-    const c=lastTwo('acelen',i.base+'|'+i.produto).cur;if(!c)continue;const fp=t.faixaPct||[0,0];const v=+c.item.valor;
+  for(const i of itemsCfg('acelen')){if(state.tdProd!=='todos'&&i.produto!==state.tdProd)continue;const t=ESC[i.produto];if(!t)continue;
+    const c=lastTwo('acelen',i.base+'|'+i.produto).cur;if(!c)continue;const fp=t.fp||[0,0];const v=+c.item.valor;
     const lo=v*fp[0]/100,hi=v*fp[1]/100;
     bt.append(el('tr',{},el('td',{},baseLabel(i.base)),el('td',{},PNAME[i.produto]),el('td',{class:'r num'},f4(c.total)),
       el('td',{},el('span',{class:'eff '+DIRC[t.dir]},DIRA[t.dir]+' '+(t.dir==='estavel'?'estável':t.dir))),
